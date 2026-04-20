@@ -1,0 +1,264 @@
+version: "3.9"
+
+# ─── Shared network ───────────────────────────────────────────────────────────
+networks:
+  airline-net:
+    driver: bridge
+
+# ─── Named volumes ────────────────────────────────────────────────────────────
+volumes:
+  mongo-data:
+  redis-data:
+  kafka-data:
+  zookeeper-data:
+  prometheus-data:
+  grafana-data:
+
+services:
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # INFRASTRUCTURE
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  mongo:
+    image: mongo:7.0
+    container_name: airline-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    networks: [airline-net]
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: airline-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    networks: [airline-net]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: airline-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME:   2000
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+    networks: [airline-net]
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: airline-kafka
+    restart: unless-stopped
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID:                        1
+      KAFKA_ZOOKEEPER_CONNECT:               zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS:            PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE:       "true"
+      KAFKA_LOG_RETENTION_HOURS:             24
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks: [airline-net]
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # MICROSERVICES
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  user-service:
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    container_name: airline-user-service
+    restart: unless-stopped
+    ports:
+      - "8005:8005"
+    environment:
+      MONGO_URL:      mongodb://mongo:27017
+      MONGO_DB_NAME:  airline_booking
+      REDIS_URL:      redis://redis:6379
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-super-secret-change-in-production}
+    depends_on:
+      mongo:  { condition: service_healthy }
+      redis:  { condition: service_healthy }
+    networks: [airline-net]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8005/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  booking-service:
+    build:
+      context: .
+      dockerfile: booking-service/Dockerfile
+    container_name: airline-booking-service
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    environment:
+      MONGO_URL:               mongodb://mongo:27017
+      MONGO_DB_NAME:           airline_booking
+      REDIS_URL:               redis://redis:6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      mongo:  { condition: service_healthy }
+      redis:  { condition: service_healthy }
+      kafka:  { condition: service_healthy }
+    networks: [airline-net]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  recommendation-service:
+    build:
+      context: .
+      dockerfile: recommendation-service/Dockerfile
+    container_name: airline-recommendation-service
+    restart: unless-stopped
+    ports:
+      - "8003:8003"
+    environment:
+      BOOKING_SERVICE_URL: http://booking-service:8002
+      REDIS_URL:           redis://redis:6379
+    depends_on:
+      redis:           { condition: service_healthy }
+      booking-service: { condition: service_healthy }
+    networks: [airline-net]
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    container_name: airline-notification-service
+    restart: unless-stopped
+    ports:
+      - "8004:8004"
+    environment:
+      MONGO_URL:               mongodb://mongo:27017
+      MONGO_DB_NAME:           airline_booking
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EMAIL_ENABLED:           "false"   # set true + configure SES in prod
+      SMS_ENABLED:             "false"
+    depends_on:
+      mongo:  { condition: service_healthy }
+      kafka:  { condition: service_healthy }
+    networks: [airline-net]
+
+  llm-service:
+    build:
+      context: .
+      dockerfile: llm-service/Dockerfile
+    container_name: airline-llm-service
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      OPENAI_API_KEY:          ${OPENAI_API_KEY:-sk-placeholder}
+      BOOKING_SERVICE_URL:     http://booking-service:8002
+      RECOMMENDATION_SERVICE_URL: http://recommendation-service:8003
+      REDIS_URL:               redis://redis:6379
+    depends_on:
+      booking-service:        { condition: service_healthy }
+      recommendation-service: { condition: service_started }
+    networks: [airline-net]
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: airline-api-gateway
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      LLM_SERVICE_URL:            http://llm-service:8001
+      BOOKING_SERVICE_URL:        http://booking-service:8002
+      RECOMMENDATION_SERVICE_URL: http://recommendation-service:8003
+      NOTIFICATION_SERVICE_URL:   http://notification-service:8004
+      USER_SERVICE_URL:           http://user-service:8005
+      REDIS_URL:                  redis://redis:6379
+      JWT_SECRET_KEY:             ${JWT_SECRET_KEY:-super-secret-change-in-production}
+    depends_on:
+      user-service:    { condition: service_healthy }
+      booking-service: { condition: service_healthy }
+      llm-service:     { condition: service_started }
+    networks: [airline-net]
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # MONITORING
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    container_name: airline-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    networks: [airline-net]
+
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: airline-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP:     "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks: [airline-net]
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # NGINX (reverse proxy / API gateway alternative)
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: airline-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api-gateway
+    networks: [airline-net]

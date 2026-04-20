@@ -1,0 +1,38 @@
+# k8s/base/namespace.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: airline-system
+  labels:
+    app: airline-llm-system
+
+---
+# k8s/base/secrets.yaml
+# In production use AWS Secrets Manager or Vault; this is for local k8s testing.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: airline-secrets
+  namespace: airline-system
+type: Opaque
+stringData:
+  JWT_SECRET_KEY:  "super-secret-change-in-production"
+  OPENAI_API_KEY:  "sk-placeholder"          # replace with real key
+  MONGO_URL:       "mongodb://mongo:27017"
+  REDIS_URL:       "redis://redis:6379"
+  KAFKA_SERVERS:   "kafka:9092"
+
+---
+# k8s/base/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: airline-config
+  namespace: airline-system
+data:
+  MONGO_DB_NAME:              airline_booking
+  LLM_SERVICE_URL:            http://llm-service:8001
+  BOOKING_SERVICE_URL:        http://booking-service:8002
+  RECOMMENDATION_SERVICE_URL: http://recommendation-service:8003
+  NOTIFICATION_SERVICE_URL:   http://notification-service:8004
+  USER_SERVICE_URL:           http://user-service:8005

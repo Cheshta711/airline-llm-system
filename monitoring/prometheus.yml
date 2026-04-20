@@ -1,0 +1,42 @@
+# monitoring/prometheus.yml
+global:
+  scrape_interval:     15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: local
+
+scrape_configs:
+
+  - job_name: api-gateway
+    static_configs:
+      - targets: ["api-gateway:8000"]
+    metrics_path: /metrics
+
+  - job_name: llm-service
+    static_configs:
+      - targets: ["llm-service:8001"]
+    metrics_path: /metrics
+
+  - job_name: booking-service
+    static_configs:
+      - targets: ["booking-service:8002"]
+    metrics_path: /metrics
+
+  - job_name: recommendation-service
+    static_configs:
+      - targets: ["recommendation-service:8003"]
+    metrics_path: /metrics
+
+  - job_name: notification-service
+    static_configs:
+      - targets: ["notification-service:8004"]
+    metrics_path: /metrics
+
+  - job_name: user-service
+    static_configs:
+      - targets: ["user-service:8005"]
+    metrics_path: /metrics
+
+  - job_name: prometheus-self
+    static_configs:
+      - targets: ["localhost:9090"]

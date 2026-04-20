@@ -1,0 +1,48 @@
+{
+  "title": "Airline LLM System",
+  "uid":   "airline-llm",
+  "time":  {"from": "now-1h", "to": "now"},
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Total Requests (Gateway)",
+      "gridPos": {"x":0,"y":0,"w":4,"h":4},
+      "targets": [{"expr": "sum(gateway_requests_total)", "legendFormat": "Requests"}]
+    },
+    {
+      "id": 2, "type": "stat", "title": "Total Bookings Created",
+      "gridPos": {"x":4,"y":0,"w":4,"h":4},
+      "targets": [{"expr": "bookings_created_total", "legendFormat": "Bookings"}]
+    },
+    {
+      "id": 3, "type": "stat", "title": "LLM Queries",
+      "gridPos": {"x":8,"y":0,"w":4,"h":4},
+      "targets": [{"expr": "sum(llm_queries_total)", "legendFormat": "Queries"}]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Notifications Sent",
+      "gridPos": {"x":12,"y":0,"w":4,"h":4},
+      "targets": [{"expr": "sum(notifications_sent_total)", "legendFormat": "Notifications"}]
+    },
+    {
+      "id": 5, "type": "graph", "title": "Gateway Request Rate (req/min)",
+      "gridPos": {"x":0,"y":4,"w":12,"h":8},
+      "targets": [{"expr": "rate(gateway_requests_total[1m])*60", "legendFormat": "{{method}} {{endpoint}}"}]
+    },
+    {
+      "id": 6, "type": "graph", "title": "Gateway P95 Latency",
+      "gridPos": {"x":12,"y":4,"w":12,"h":8},
+      "targets": [{"expr": "histogram_quantile(0.95, rate(gateway_request_latency_seconds_bucket[5m]))", "legendFormat": "p95 latency"}]
+    },
+    {
+      "id": 7, "type": "graph", "title": "LLM Query Rate by Intent",
+      "gridPos": {"x":0,"y":12,"w":12,"h":8},
+      "targets": [{"expr": "rate(llm_queries_total[5m])", "legendFormat": "{{intent}}"}]
+    },
+    {
+      "id": 8, "type": "graph", "title": "Flight Search Latency (p95)",
+      "gridPos": {"x":12,"y":12,"w":12,"h":8},
+      "targets": [{"expr": "histogram_quantile(0.95, rate(flight_search_latency_seconds_bucket[5m]))", "legendFormat": "p95"}]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# k8s/base/ingress.yaml
+# Requires nginx-ingress-controller installed in the cluster.
+# On EKS, replace with an AWS ALB Ingress annotation.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: airline-ingress
+  namespace: airline-system
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target:     /
+    nginx.ingress.kubernetes.io/rate-limit:         "30"
+    nginx.ingress.kubernetes.io/rate-limit-window:  "1m"
+    # Uncomment for TLS on EKS + cert-manager:
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  # tls:
+  #   - hosts: [api.airline.example.com]
+  #     secretName: airline-tls
+  rules:
+    - host: api.airline.local    # change to your domain
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port: {number: 80}

@@ -1,0 +1,178 @@
+# k8s/base/deployments.yaml
+# ─── API Gateway ──────────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  namespace: airline-system
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: api-gateway}
+  template:
+    metadata:
+      labels: {app: api-gateway}
+    spec:
+      containers:
+        - name: api-gateway
+          image: airline-api-gateway:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:   {name: airline-config}
+            - secretRef:      {name: airline-secrets}
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits:   {cpu: 500m, memory: 512Mi}
+---
+# ─── LLM Service ──────────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-service
+  namespace: airline-system
+spec:
+  replicas: 1          # single replica to control OpenAI API costs
+  selector:
+    matchLabels: {app: llm-service}
+  template:
+    metadata:
+      labels: {app: llm-service}
+    spec:
+      containers:
+        - name: llm-service
+          image: airline-llm-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8001
+          envFrom:
+            - configMapRef:  {name: airline-config}
+            - secretRef:     {name: airline-secrets}
+          readinessProbe:
+            httpGet: {path: /health, port: 8001}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits:   {cpu: 1000m, memory: 1Gi}
+---
+# ─── Booking Service ──────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking-service
+  namespace: airline-system
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: booking-service}
+  template:
+    metadata:
+      labels: {app: booking-service}
+    spec:
+      containers:
+        - name: booking-service
+          image: airline-booking-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8002
+          envFrom:
+            - configMapRef:  {name: airline-config}
+            - secretRef:     {name: airline-secrets}
+          readinessProbe:
+            httpGet: {path: /health, port: 8002}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits:   {cpu: 500m, memory: 512Mi}
+---
+# ─── Recommendation Service ───────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recommendation-service
+  namespace: airline-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: recommendation-service}
+  template:
+    metadata:
+      labels: {app: recommendation-service}
+    spec:
+      containers:
+        - name: recommendation-service
+          image: airline-recommendation-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8003
+          envFrom:
+            - configMapRef:  {name: airline-config}
+            - secretRef:     {name: airline-secrets}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits:   {cpu: 300m, memory: 256Mi}
+---
+# ─── Notification Service ─────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: airline-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: notification-service}
+  template:
+    metadata:
+      labels: {app: notification-service}
+    spec:
+      containers:
+        - name: notification-service
+          image: airline-notification-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8004
+          envFrom:
+            - configMapRef:  {name: airline-config}
+            - secretRef:     {name: airline-secrets}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits:   {cpu: 300m, memory: 256Mi}
+---
+# ─── User Service ─────────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  namespace: airline-system
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: user-service}
+  template:
+    metadata:
+      labels: {app: user-service}
+    spec:
+      containers:
+        - name: user-service
+          image: airline-user-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8005
+          envFrom:
+            - configMapRef:  {name: airline-config}
+            - secretRef:     {name: airline-secrets}
+          readinessProbe:
+            httpGet: {path: /health, port: 8005}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits:   {cpu: 300m, memory: 256Mi}
